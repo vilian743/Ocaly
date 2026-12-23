@@ -1,10 +1,10 @@
-# CrossDrop
+# Ocaly
 
-CrossDrop est une application de transfert de fichiers entre appareils grâce à une connexion pair-à-pair (P2P).
+Ocaly est une application de transfert de fichiers entre appareils grâce à une connexion pair-à-pair (P2P).
 
 ## Fonctionnement
 
-1. Ouvrez CrossDrop sur les deux appareils.
+1. Ouvrez Ocaly sur les deux appareils.
 2. Sur le premier appareil, créez une session.
 3. Un code de session est généré.
 4. Sur le deuxième appareil, saisissez ce code pour rejoindre la session.
@@ -21,13 +21,13 @@ CrossDrop est une application de transfert de fichiers entre appareils grâce à
 
 ## Téléchargement
 
-Les installateurs Windows et macOS sont disponibles dans les [Releases](https://github.com/vilian743/CrossDrop/releases).
+Les installateurs Windows et macOS sont disponibles dans les [Releases](https://github.com/vilian743/Ocaly/releases).
 
 ## Lancer le projet
 
 ```bash
-git clone https://github.com/vilian743/CrossDrop.git
-cd CrossDrop
+git clone https://github.com/vilian743/Ocaly.git
+cd Ocaly
 npm install
 npm start
 ```
