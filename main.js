@@ -1001,7 +1001,7 @@ function startDiscovery() {
             socket.setBroadcast(true);
 
             console.log(
-                "RECHERCHE DES SERVEURS CROSSDROP..."
+                "RECHERCHE DES SERVEURS OCALY..."
             );
 
             resolve();
@@ -1090,7 +1090,7 @@ async function initializeNetworkInternal() {
         serverUrl = existingServer;
 
         console.log(
-            "CROSSDROP : MODE CLIENT",
+            "OCALY : MODE CLIENT",
             serverUrl
         );
 
@@ -1103,7 +1103,7 @@ async function initializeNetworkInternal() {
 
     serverUrl = `http://127.0.0.1:${SERVER_PORT}`;
 
-    console.log("CROSSDROP : MODE SERVEUR");
+    console.log("OCALY : MODE SERVEUR");
 
     announceServer();
 
@@ -1164,7 +1164,7 @@ function createWindow() {
         height: 750,
         minWidth: 700,
         minHeight: 550,
-        title: "CrossDrop",
+        title: "Ocaly",
         autoHideMenuBar: true,
 
         webPreferences: {
@@ -1230,7 +1230,7 @@ function setupAutoUpdates() {
                 const result = await dialog.showMessageBox({
                     type: "info",
                     title: "Mise à jour disponible",
-                    message: `Une nouvelle version de CrossDrop (${info.version}) est disponible.`,
+                    message: `Une nouvelle version d'Ocaly (${info.version}) est disponible.`,
                     detail: "Souhaites-tu la télécharger maintenant ?",
                     buttons: [
                         "Télécharger",
@@ -1257,7 +1257,7 @@ function setupAutoUpdates() {
         "update-not-available",
         () => {
             console.log(
-                "CrossDrop est déjà à jour."
+                "Ocaly est déjà à jour."
             );
         }
     );
@@ -1269,7 +1269,7 @@ function setupAutoUpdates() {
                 const result = await dialog.showMessageBox({
                     type: "info",
                     title: "Mise à jour prête",
-                    message: `CrossDrop ${info.version} est prêt à être installé.`,
+                    message: `Ocaly ${info.version} est prêt à être installé.`,
                     detail: "L'application va redémarrer pour installer la mise à jour.",
                     buttons: [
                         "Installer maintenant",

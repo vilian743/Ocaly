@@ -1,7 +1,7 @@
 {
-  "name": "crossdrop",
+  "name": "Ocaly",
   "version": "1.2.0",
-  "description": "CrossDrop - Transfert de fichiers P2P",
+  "description": "Ocaly - Transfert de fichiers P2P",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -23,9 +23,9 @@
     "publish": {
       "provider": "github",
       "owner": "vilian743",
-      "repo": "CrossDrop"
+      "repo": "Ocaly"
     },
-    "productName": "CrossDrop",
+    "productName": "Ocaly",
     "directories": {
       "output": "dist",
       "buildResources": "build"
