@@ -15,11 +15,14 @@
     <header class="header">
 
         <div class="brand">
-            <div class="logo">O</div>
+            <div class="logo" id="secretLogo" title="Ocaly">O</div>
 
             <div>
                 <h1>Ocaly</h1>
-                <p>Partagez vos fichiers simplement</p>
+                <p>Partagez vos fichiers simplement !
+                    <br>
+                    <p><em>Version 1.2.4</em>
+                </p>
             </div>
         </div>
 
@@ -232,5 +235,20 @@
 
     <script src="app.js"></script>
 
+
+
+
+
+
+
+    <!-- EASTER EGG SECRET -->
+    <div id="secretVideoModal" hidden>
+        <div class="secret-video-content">
+            <button id="closeSecretVideo" type="button">✕</button>
+            <video id="secretVideo" controls>
+                <source src="./video/Hymne du HELL YEAH.mp4" type="video/mp4">
+            </video>
+        </div>
+    </div>
 </body>
 </html>

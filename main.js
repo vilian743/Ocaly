@@ -31,6 +31,30 @@ const MAX_CONTENT_SIZE = 24 * 1024 * 1024;
 
 const sessionKeys = new Map();
 const sessionApprovals = new Map();
+let activeFileReceive = null;
+async function discardFileReceive(receive) {
+
+    if (!receive) return;
+
+    if (activeFileReceive === receive) {
+        activeFileReceive = null;
+    }
+
+    try {
+        await receive.handle.close();
+    } catch (error) {
+        console.warn("Fermeture du fichier impossible :", error);
+    }
+
+    try {
+        await fs.promises.unlink(receive.path);
+    } catch (error) {
+        console.warn("Suppression du fichier temporaire impossible :", error);
+    }
+}
+
+const MAX_RECEIVE_FILE_SIZE = 250 * 1024 * 1024 * 1024;
+const MAX_RECEIVE_CHUNK_SIZE = 1024 * 1024;
 
 let discovery = null;
 let announceInterval = null;
@@ -706,6 +730,175 @@ function clearAllSessions() {
     sessionKeys.clear();
     sessionApprovals.clear();
 }
+
+
+// ======================================================
+// IPC : RÉCEPTION DE FICHIERS SUR DISQUE
+// ======================================================
+
+registerHandler("begin-file-receive", async data => {
+    const { sessionId, name, size } = data || {};
+
+    validateSessionId(sessionId);
+
+    if (!sessionKeys.has(sessionId)) {
+        throw new Error("Session cryptographique inconnue.");
+    }
+
+    if (
+        activeFileReceive ||
+        typeof name !== "string" ||
+        !Number.isSafeInteger(size) ||
+        size < 0 ||
+        size > MAX_RECEIVE_FILE_SIZE
+    ) {
+        throw new Error("Demande de réception invalide ou transfert déjà actif.");
+    }
+
+    const safeName = path.basename(name.replace(/\\/g, "/"))
+        .replace(/[<>:"|?*\x00-\x1F]/g, "_")
+        .trim() || "fichier_recu";
+
+    const result = await dialog.showSaveDialog(mainWindow, {
+        title: "Choisir où enregistrer le fichier",
+        defaultPath: path.join(app.getPath("downloads"), safeName),
+        buttonLabel: "Enregistrer"
+    });
+
+    if (result.canceled || !result.filePath) {
+        return { success: false, cancelled: true };
+    }
+
+    const handle = await fs.promises.open(result.filePath, "w");
+
+    activeFileReceive = {
+        sessionId,
+        path: result.filePath,
+        size,
+        received: 0,
+        handle
+    };
+
+    return { success: true };
+});
+
+registerHandler("write-file-chunk", async data => {
+    const { sessionId, content } = data || {};
+    const receive = activeFileReceive;
+
+    validateSessionId(sessionId);
+
+    if (
+        !receive ||
+        receive.sessionId !== sessionId ||
+        !sessionKeys.has(sessionId)
+    ) {
+        throw new Error("Aucune réception de fichier valide.");
+    }
+
+    const bytes = validateBase64(
+        content,
+        "Morceau de fichier",
+        MAX_RECEIVE_CHUNK_SIZE
+    );
+
+    if (
+        bytes.length === 0 ||
+        receive.received + bytes.length > receive.size
+    ) {
+        throw new Error("Taille du morceau invalide.");
+    }
+
+    let offset = 0;
+
+
+try {
+
+    while (offset < bytes.length) {
+
+        const result = await receive.handle.write(
+            bytes,
+            offset,
+            bytes.length - offset,
+            receive.received + offset
+        );
+
+        if (result.bytesWritten <= 0) {
+            throw new Error("Écriture du fichier interrompue.");
+        }
+
+        offset += result.bytesWritten;
+    }
+
+} catch (error) {
+
+    await discardFileReceive(receive);
+
+    throw error;
+}
+
+    receive.received += bytes.length;
+
+    return {
+        success: true,
+        received: receive.received
+    };
+});
+
+registerHandler("finish-file-receive", async data => {
+
+    const { sessionId } = data || {};
+
+    const receive = activeFileReceive;
+
+    validateSessionId(sessionId);
+
+    if (
+        !receive ||
+        receive.sessionId !== sessionId ||
+        !sessionKeys.has(sessionId)
+    ) {
+        throw new Error("Aucune réception valide à terminer.");
+    }
+
+    if (receive.received !== receive.size) {
+        throw new Error("Le fichier reçu est incomplet.");
+    }
+
+    try {
+
+        await receive.handle.sync();
+        await receive.handle.close();
+
+        activeFileReceive = null;
+
+        return { success: true };
+
+    } catch (error) {
+
+        await discardFileReceive(receive);
+
+        throw error;
+    }
+});
+
+registerHandler("abort-file-receive", async data => {
+
+    const { sessionId } = data || {};
+
+    const receive = activeFileReceive;
+
+    validateSessionId(sessionId);
+
+    if (!receive || receive.sessionId !== sessionId) {
+        return { success: true };
+    }
+
+    await discardFileReceive(receive);
+
+    return { success: true };
+});
+
 
 // ======================================================
 // IPC : IDENTITE

@@ -1,6 +1,6 @@
 {
   "name": "Ocaly",
-  "version": "1.2.0",
+  "version": "1.2.4",
   "description": "Ocaly - Transfert de fichiers P2P",
   "main": "main.js",
   "scripts": {

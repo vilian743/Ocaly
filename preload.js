@@ -11,6 +11,10 @@ const allowedChannels = new Set([
     "init-encryption-session",
     "encrypt-session-data",
     "decrypt-session-data",
+    "begin-file-receive",
+    "write-file-chunk",
+    "finish-file-receive",
+    "abort-file-receive",
     "get-server-url"
 ]);
 

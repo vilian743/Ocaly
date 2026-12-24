@@ -13,7 +13,7 @@ const JSZip = require("jszip");
 const SERVER_URL = "https://crossdrop-server.onrender.com";
 const CHUNK_SIZE = 16 * 1024;
 const MAX_BUFFER_SIZE = 1024 * 1024;
-const MAX_FILE_SIZE = 4 * 1024 * 1024 * 1024;
+const MAX_FILE_SIZE = 250 * 1024 * 1024 * 1024;
 
 let socket = null;
 let peer = null;
@@ -29,6 +29,7 @@ let remoteCryptoApproved = false;
 let cryptoInitializationStarted = false;
 
 let incomingFile = null;
+let incomingMessageQueue = Promise.resolve();
 let selectedFiles = [];
 let selectedFolder = false;
 let transferInProgress = false;
@@ -218,8 +219,24 @@ function sendPlainMessage(message, targetPeer = peer) {
     targetPeer.send(JSON.stringify(message));
 }
 
-function resetIncomingFile() {
+async function resetIncomingFile() {
+
+    const previousFile = incomingFile;
+
     incomingFile = null;
+
+    if (!previousFile || previousFile.cancelled) return;
+
+    try {
+        await ipcRenderer.invoke("abort-file-receive", {
+            sessionId: handshakeState.sessionId
+        });
+    } catch (error) {
+        console.error(
+            "Erreur lors de l'annulation de la réception :",
+            error
+        );
+    }
 }
 
 // ======================================================
@@ -1330,7 +1347,7 @@ function handleCryptoRejection(message) {
 // TRAITEMENT DES MESSAGES DE FICHIERS
 // ======================================================
 
-function handleFileStart(message) {
+async function handleFileStart(message) {
 
     if (
         typeof message.name !== "string" ||
@@ -1341,15 +1358,38 @@ function handleFileStart(message) {
         throw new Error("Métadonnées de fichier invalides.");
     }
 
-    incomingFile = {
-
+    const result = await ipcRenderer.invoke("begin-file-receive", {
+        sessionId: handshakeState.sessionId,
         name: sanitizeFilename(message.name),
+        size: message.size
+    });
 
+    if (!result || !result.success) {
+
+        if (result && result.cancelled) {
+            incomingFile = {
+                name: sanitizeFilename(message.name),
+                size: message.size,
+                received: 0,
+                cancelled: true
+            };
+
+            roomDisplay.textContent =
+                "Réception annulée : emplacement non choisi.";
+
+            return;
+        }
+
+        throw new Error(
+            result?.error || "Impossible de préparer la réception."
+        );
+    }
+
+    incomingFile = {
+        name: sanitizeFilename(message.name),
         size: message.size,
-
-        chunks: [],
-
-        received: 0
+        received: 0,
+        cancelled: false
     };
 
     updateProgress(
@@ -1362,11 +1402,14 @@ function handleFileStart(message) {
         "📥 Réception : " + incomingFile.name;
 }
 
-function handleFileChunk(message) {
+
+async function handleFileChunk(message) {
 
     if (!incomingFile) {
         throw new Error("Chunk reçu sans fichier en cours.");
     }
+
+    if (incomingFile.cancelled) return;
 
     if (typeof message.content !== "string") {
         throw new Error("Chunk invalide.");
@@ -1381,7 +1424,16 @@ function handleFileChunk(message) {
         throw new Error("Taille reçue supérieure à la taille annoncée.");
     }
 
-    incomingFile.chunks.push(bytes);
+    const result = await ipcRenderer.invoke("write-file-chunk", {
+        sessionId: handshakeState.sessionId,
+        content: message.content
+    });
+
+    if (!result || !result.success) {
+        throw new Error(
+            result?.error || "Erreur d'écriture du fichier."
+        );
+    }
 
     incomingFile.received += bytes.length;
 
@@ -1392,33 +1444,34 @@ function handleFileChunk(message) {
     );
 }
 
-function handleFileEnd() {
+
+async function handleFileEnd() {
 
     if (!incomingFile) {
         throw new Error("Fin de fichier inattendue.");
+    }
+
+    if (incomingFile.cancelled) {
+        incomingFile = null;
+        return;
     }
 
     if (incomingFile.received !== incomingFile.size) {
         throw new Error("Le fichier reçu est incomplet.");
     }
 
-    const blob = new Blob(incomingFile.chunks);
+    const result = await ipcRenderer.invoke(
+        "finish-file-receive",
+        {
+            sessionId: handshakeState.sessionId
+        }
+    );
 
-    const url = URL.createObjectURL(blob);
-
-    const link = document.createElement("a");
-
-    link.href = url;
-
-    link.download = incomingFile.name;
-
-    document.body.appendChild(link);
-
-    link.click();
-
-    link.remove();
-
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    if (!result || !result.success) {
+        throw new Error(
+            result?.error || "Impossible de terminer l'enregistrement."
+        );
+    }
 
     updateProgress(
         "✅ Réception terminée !",
@@ -1439,15 +1492,15 @@ async function handleSecurePayload(message) {
     switch (payload.type) {
 
         case "file-start":
-            handleFileStart(payload);
+            await handleFileStart(payload);
             break;
 
         case "file-chunk":
-            handleFileChunk(payload);
+            await handleFileChunk(payload);
             break;
 
         case "file-end":
-            handleFileEnd();
+            await handleFileEnd();
             break;
 
         default:
@@ -1514,7 +1567,11 @@ function setupPeer(currentPeer) {
         }
     });
 
-    currentPeer.on("data", async data => {
+    currentPeer.on("data", data => {
+
+        incomingMessageQueue = incomingMessageQueue.then(async () => {
+
+            if (currentPeer !== peer) return;
 
         if (currentPeer !== peer) return;
 
@@ -1608,6 +1665,7 @@ function setupPeer(currentPeer) {
             roomDisplay.textContent =
                 "❌ Erreur de communication : " + error.message;
         }
+        });
     });
 
     currentPeer.on("error", error => {
@@ -1783,6 +1841,13 @@ async function sendOneFile(file, currentPeer) {
     if (!file || typeof file.slice !== "function") {
 
         throw new Error("Fichier invalide.");
+    }
+    if (
+    !Number.isSafeInteger(file.size) ||
+    file.size < 0 ||
+    file.size > MAX_FILE_SIZE
+    ) {
+        throw new Error("Fichier trop volumineux ou taille invalide.");
     }
 
     console.log("DEBUT ENVOI :", file.name);
@@ -2022,4 +2087,63 @@ sendFileBtn.addEventListener("click", async () => {
             "⚠️ Impossible de charger l'identité cryptographique.";
     }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// ======================================================
+// EASTER EGG SECRET : 15 CLICS SUR LE LOGO
+// ======================================================
+
+let secretLogoClicks = 0;
+
+const secretLogo = document.getElementById("secretLogo");
+const secretVideoModal = document.getElementById("secretVideoModal");
+const closeSecretVideo = document.getElementById("closeSecretVideo");
+const secretVideo = document.getElementById("secretVideo");
+
+secretLogo.addEventListener("click", () => {
+
+    secretLogoClicks++;
+
+    if (secretLogoClicks >= 15) {
+
+        secretLogoClicks = 0;
+
+        secretVideoModal.hidden = false;
+        secretVideo.currentTime = 0;
+        secretVideo.play();
+
+    }
+
+});
+
+closeSecretVideo.addEventListener("click", () => {
+
+    secretVideo.pause();
+    secretVideoModal.hidden = true;
+
+});
 })();
